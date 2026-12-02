@@ -13,7 +13,7 @@ Everything an SDK does is also possible by calling the public Usage API directly
 
 | An SDK does | An SDK does not |
 |---|---|
-| Count calls: method, host, route (or raw path), consumer id, query parameter names, minute | Send bodies, header values, query values, IP addresses, status codes or latency |
+| Count calls: method, host, route (or raw path), consumer id, minute | Send bodies, header values, anything from the query string, IP addresses, status codes or latency |
 | Send counts in batches and retry when the API asks | Send one request per call |
 | Take the route from the router and the consumer id from the application | Authenticate consumers, define endpoints, or guess ids |
 | Drop counts rather than slow the application | Block, slow or fail a request, or grow memory without bound |
@@ -25,13 +25,13 @@ Everything an SDK does is also possible by calling the public Usage API directly
 
 | Part | What it covers |
 |---|---|
-| [1. Configuration](SPEC.md#1-configuration) | API key, base URL, consumer id and route, and their defaults |
-| [2. One call](SPEC.md#2-one-call) | What a call becomes: method, host, route or path, consumer, query names, minute, and the one 404 rule |
+| [1. Configuration](SPEC.md#1-configuration) | API key, base URL (`https` only), consumer id and route, and their defaults |
+| [2. One call](SPEC.md#2-one-call) | What a call becomes: method, host, route or path, consumer, minute, and the one 404 rule |
 | [3. Counting and sending](SPEC.md#3-counting-and-sending) | Counting per minute, sending every 10 s, batch limits, the memory limit, shutdown and serverless |
 | [4. Answers](SPEC.md#4-answers) | What to do with each answer: done, retry or drop, and `Retry-After` |
 | [5. Requests](SPEC.md#5-requests) | Headers and body of each request to the Usage API |
 | [6. Stats and logs](SPEC.md#6-stats-and-logs) | The three counters and how often to log |
-| [7. Deprecation signals](SPEC.md#7-deprecation-signals) | Applying a deprecated API's headers and refusals, and which calls get them |
+| [7. Deprecation signals](SPEC.md#7-deprecation-signals) | Reading the signals, picking an entry, applying a deprecated API's headers and refusals, and which calls get them |
 | [8. Conformance](SPEC.md#8-conformance) | What every SDK must test |
 
 ## Official SDKs

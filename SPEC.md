@@ -9,7 +9,7 @@ How every Update Prompt usage SDK behaves, whatever the language. Follow it and 
 | Setting | Default |
 |---|---|
 | API key | `UPDATE_PROMPT_API_KEY`. Missing: the SDK does nothing and logs once; the application keeps running |
-| Base URL | `https://usage.updateprompt.com`. `UPDATE_PROMPT_URL` overrides it, for tests |
+| Base URL | `https://usage.updateprompt.com`. `UPDATE_PROMPT_URL` overrides it, for tests. It must be `https`, except `http` to `localhost`, `127.0.0.1` or `[::1]`, so the API key never leaves the machine unencrypted. Any other: the SDK does nothing and logs once, like a missing key. Redirects aren't followed |
 | Consumer id | Set per request by the application, or a function. Unset means no consumer id |
 | Route | From the framework, or a function |
 
@@ -21,11 +21,12 @@ The send interval and the memory limit are constants, not settings.
 |---|---|
 | `method`, `host` | As received |
 | `route` | The router's template, such as `/orders/{id}`, sent to `POST /v1/usage` |
-| `path` | The raw path, only when there is no template, sent to `POST /v1/usage/paths`, followed by `?` and the query parameter names (escaped, no values) when there are any |
+| `path` | The raw path without its query string, only when there is no template, sent to `POST /v1/usage/paths` |
 | `consumer` | As set by the application, or left out |
-| `queryParams` | Names from the query string, decoded. Collected per report (each name once, in the order seen, at most 50, names over 512 bytes skipped), so they never split a report. Path reports carry them as the query string instead |
 | `timestamp` | When the request started, rounded down to the minute, UTC |
 | `applied` | What the SDK applied from the deprecation signals (§7): `{"headers": [names], "status": code}`. `headers` are the names of the headers it added from the signals entry, never other headers of the response; `status` is the refusal status, left out when the application answered. `{"headers": []}` when the signals are loaded and no entry applies. Left out only before the signals were ever loaded |
+
+Nothing from the query string is sent, neither names nor values.
 
 The one rule in the SDK: a call with **no template that answered 404** isn't counted, so scanners don't create endpoints. Only the SDK knows the status.
 
@@ -44,7 +45,7 @@ flowchart LR
 | Key | Method, host, route or path, consumer, minute and `applied`. A call whose key is over 8 KB is dropped, so junk requests can't fill memory |
 | Send | Every 10 s ±20% jitter: take the counts, start new ones, and split them into batches of at most 1,000 reports and under 1 MB, one endpoint per batch |
 | In flight | One request at a time, oldest batch first |
-| Memory limit | 10,000 distinct reports, counting and waiting together. When full, calls that need a new report are dropped; existing ones keep counting |
+| Memory limit | 16 MiB of reports, counting and waiting together, counted in bytes: each report as the bytes of its key plus 64, whatever the language holds it in. When full, calls that need a new report are dropped; existing ones keep counting. A batch's bytes are released once it is done or dropped |
 | Idempotency-Key | 128 random bits, base64url, per batch, kept on every retry |
 | Timeout | 10 s per request |
 | Shutdown | `close` sends what's left until the application's deadline, then drops the rest |
@@ -81,6 +82,15 @@ The body is `{"reports": [ ... ]}` with the fields of §2 plus `count`. The [Usa
 
 Read `GET /v1/deprecation-signals` once a minute and add its headers and refusals to your responses.
 
+### Reading the signals
+
+| Step | What your SDK does |
+|---|---|
+| Read | `GET /v1/deprecation-signals` once a minute, with `If-None-Match` set to the last answer's `ETag`. 304 means unchanged: keep the document you have |
+| Can't read | Keep using the last document. Before one was ever read, apply nothing and leave `applied` out |
+| Keep | Only entries whose `appliesTo` is `ALL`. Skip `NEW` entries: applying them needs each consumer's first call, which the API doesn't give yet, so new consumers get the same entry as everyone else |
+| Pick | For each call, the last kept entry of `responses` whose `from` has passed. None: send the API's response as it is |
+
 ### Which calls get signals
 
 Apply signals to every call to a route your API has, including routes added since the last report. Leave out only the calls the router answers itself with 404 or 405, for paths and methods your API doesn't have. Then your SDK answers like every other SDK, whatever the router:
@@ -112,11 +122,12 @@ Every SDK tests, against a fake Usage API:
 
 | Area | Cases |
 |---|---|
-| Call to report | Method, host, route or path, the 404 rule, query parameter names, minute rounding |
-| Counting | Same key adds up, a new minute splits, the memory limit keeps existing reports and drops new ones, keys over 8 KB are dropped |
+| Configuration | No key or a base URL that isn't `https` (other than localhost): nothing is counted or sent; redirects aren't followed |
+| Call to report | Method, host, route or path, the 404 rule, nothing from the query string, minute rounding |
+| Counting | Same key adds up, a new minute splits, the 16 MiB limit keeps existing reports and drops new ones, a batch's bytes free up once it is done, keys over 8 KB are dropped |
 | Sending | Batches split at 1,000 reports and 1 MB, the same Idempotency-Key on every retry, `Retry-After` in seconds and as a date, capped at 5 minutes |
 | Answers | 2xx done, 429 / 5xx / network retried, other 4xx dropped |
 | Shutdown | `close` sends what's left, then drops the rest at its deadline |
-| Deprecation signals | Every call to a route your API has gets them, also when it answers 404; the router's own 404 and 405 get none; `applied` per §7, and different `applied` values split the report |
+| Deprecation signals | `If-None-Match` with the last `ETag` and 304 keeps the document; the last `ALL` entry whose `from` has passed is applied, `NEW` entries never; every call to a route your API has gets them, also when it answers 404; the router's own 404 and 405 get none; `applied` per §7, and different `applied` values split the report |
 
 Shared test cases that any SDK can run are planned for this repository.
