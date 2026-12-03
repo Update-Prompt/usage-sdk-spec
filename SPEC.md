@@ -87,6 +87,7 @@ Read `GET /v1/deprecation-signals` once a minute and add its headers and refusal
 | Step | What your SDK does |
 |---|---|
 | Read | `GET /v1/deprecation-signals` once a minute, with `If-None-Match` set to the last answer's `ETag`. 304 means unchanged: keep the document you have |
+| Size | Read at most 16 MB of the document. A larger one can't be read |
 | Can't read | Keep using the last document. Before one was ever read, apply nothing and leave `applied` out |
 | Keep | Only entries whose `appliesTo` is `ALL`. Skip `NEW` entries: applying them needs each consumer's first call, which the API doesn't give yet, so new consumers get the same entry as everyone else |
 | List | For each call, the `responses` of its endpoint in `endpoints` when it is listed there (see [Endpoint signals](#endpoint-signals)), else the top-level `responses` |
