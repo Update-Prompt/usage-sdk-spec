@@ -7,7 +7,7 @@ How an SDK reports the calls to an HTTP API to [Update Prompt](https://updatepro
 [Update Prompt](https://updateprompt.com) shows how often each consumer calls each endpoint of an API, so the API's owner knows what is used and by whom before changing or retiring an endpoint. A usage SDK is a small library inside that API that does two jobs:
 
 1. **Count calls** per endpoint, consumer and minute, and send the counts to the Usage API.
-2. **Apply deprecation signals** (coming): add the headers and refusals Update Prompt gives for a deprecated API.
+2. **Apply deprecation signals**: add the headers and refusals Update Prompt gives for a deprecated API or endpoint.
 
 Everything an SDK does is also possible by calling the public Usage API directly; an SDK only saves writing it. It never gets in the way of the API it runs in.
 
@@ -31,7 +31,7 @@ Everything an SDK does is also possible by calling the public Usage API directly
 | [4. Answers](SPEC.md#4-answers) | What to do with each answer: done, retry or drop, and `Retry-After` |
 | [5. Requests](SPEC.md#5-requests) | Headers and body of each request to the Usage API |
 | [6. Stats and logs](SPEC.md#6-stats-and-logs) | The three counters and how often to log |
-| [7. Deprecation signals](SPEC.md#7-deprecation-signals) | Reading the signals, picking an entry, applying a deprecated API's headers and refusals, and which calls get them |
+| [7. Deprecation signals](SPEC.md#7-deprecation-signals) | Reading the signals, picking an entry, endpoints deprecated on their own, refusals, and which calls get them |
 | [8. Conformance](SPEC.md#8-conformance) | What every SDK must test |
 
 ## Official SDKs
