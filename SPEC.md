@@ -89,7 +89,79 @@ Read `GET /v1/deprecation-signals` once a minute and add its headers and refusal
 | Read | `GET /v1/deprecation-signals` once a minute, with `If-None-Match` set to the last answer's `ETag`. 304 means unchanged: keep the document you have |
 | Can't read | Keep using the last document. Before one was ever read, apply nothing and leave `applied` out |
 | Keep | Only entries whose `appliesTo` is `ALL`. Skip `NEW` entries: applying them needs each consumer's first call, which the API doesn't give yet, so new consumers get the same entry as everyone else |
-| Pick | For each call, the last kept entry of `responses` whose `from` has passed. None: send the API's response as it is |
+| List | For each call, the `responses` of its endpoint in `endpoints` when it is listed there (see [Endpoint signals](#endpoint-signals)), else the top-level `responses` |
+| Pick | The last kept entry of that list whose `from` has passed; entries come in order of `from`. None: send the API's response as it is |
+| Unknown fields | Ignore them, so a document with new fields still works |
+
+### Endpoint signals
+
+An endpoint deprecated on its own is listed in `endpoints`, with its own `responses`:
+
+```json
+{
+  "responses": [],
+  "endpoints": [
+    {
+      "method": "POST",
+      "host": "api.example.com",
+      "route": "/v1/devices/register",
+      "responses": [
+        {
+          "from": "2026-12-10T09:00:00Z",
+          "appliesTo": "ALL",
+          "headers": {
+            "Deprecation": "@1796893200",
+            "Sunset": "Wed, 10 Mar 2027 00:00:00 GMT",
+            "Link": "<https://example.com/migrate>; rel=\"deprecation\"; type=\"text/html\""
+          }
+        },
+        {
+          "from": "2027-03-10T00:00:00Z",
+          "appliesTo": "ALL",
+          "status": 410,
+          "code": "ENDPOINT_SUNSET",
+          "headers": {
+            "Deprecation": "@1796893200",
+            "Sunset": "Wed, 10 Mar 2027 00:00:00 GMT",
+            "Link": "<https://example.com/migrate>; rel=\"deprecation\"; type=\"text/html\""
+          }
+        }
+      ]
+    }
+  ]
+}
+```
+
+A call to a listed endpoint uses that endpoint's `responses` **instead of** the top-level ones, even when none of them has started yet. They already hold the API's deprecation where it is stricter, so never combine the two lists.
+
+A call matches an endpoint when all three parts match:
+
+| Part | Matches when |
+|---|---|
+| `method` | It is the call's method, ignoring case |
+| `host` | It is the `host` your SDK reports for the call (§2), ignoring case, with its port if it has one |
+| `route` | It is the call's route, exactly, with case. With a template, the route is the template as your SDK reports it (§2), such as `/orders/{id}` or `/orders/:id`. Without one, it is the `path` your SDK reports with every segment that is an id replaced by `{id}`: digits only, a UUID (8-4-4-4-12 hex digits) or 16 or more hex digits, in either case. Either way, without the query string, starting with `/`, and without trailing `/` (`/` alone stays `/`), as Update Prompt stores it |
+
+| Call | Route it matches |
+|---|---|
+| Template `/orders/{id}` | `/orders/{id}` |
+| No template, path `/orders/8812/items/` | `/orders/{id}/items` |
+| No template, path `/keys/3f2a9c1e7b4d6a80` | `/keys/{id}` |
+| No template, path `/orders/export` | `/orders/export`, never `/orders/{id}` |
+
+Each endpoint is listed once. Look endpoints up once per document, such as in a map by method, host and route, so each call costs one lookup even with 1,000 endpoints.
+
+### Refusals
+
+An entry with a `status` refuses the call: answer with that status, the entry's headers, `Cache-Control: no-store` and an `application/problem+json` body (RFC 9457) instead of calling the handler:
+
+| `code` | `type` | `title` | `detail` |
+|---|---|---|---|
+| `API_SUNSET` | `https://docs.updateprompt.com/errors/api-sunset` | API sunset | This API is no longer available. The Link header points to its migration guide. |
+| `ENDPOINT_SUNSET` | `https://docs.updateprompt.com/errors/endpoint-sunset` | Endpoint sunset | This endpoint is no longer available. The Link header points to its migration guide. |
+| Any other | `https://docs.updateprompt.com/errors/<code in lowercase, _ as ->` | The status's reason phrase | Left out |
+
+The body also has `status` and `code`. An entry without a `code` gets `type` `about:blank` and the reason phrase as `title`, with no `code` or `detail`.
 
 ### Which calls get signals
 
@@ -128,6 +200,6 @@ Every SDK tests, against a fake Usage API:
 | Sending | Batches split at 1,000 reports and 1 MB, the same Idempotency-Key on every retry, `Retry-After` in seconds and as a date, capped at 5 minutes |
 | Answers | 2xx done, 429 / 5xx / network retried, other 4xx dropped |
 | Shutdown | `close` sends what's left, then drops the rest at its deadline |
-| Deprecation signals | `If-None-Match` with the last `ETag` and 304 keeps the document; the last `ALL` entry whose `from` has passed is applied, `NEW` entries never; every call to a route your API has gets them, also when it answers 404; the router's own 404 and 405 get none; `applied` per §7, and different `applied` values split the report |
+| Deprecation signals | `If-None-Match` with the last `ETag` and 304 keeps the document; the last `ALL` entry whose `from` has passed is applied, `NEW` entries never; a call to an endpoint in `endpoints` (method and host in any case, a template, a path with ids, a trailing `/`) gets that endpoint's entries and never the top-level ones, also before they start; a similar route, such as `/orders/export` next to `/orders/{id}`, gets the top-level ones; refusals with `API_SUNSET` and `ENDPOINT_SUNSET` have their bodies; every call to a route your API has gets them, also when it answers 404; the router's own 404 and 405 get none; `applied` per §7, and different `applied` values split the report |
 
 Shared test cases that any SDK can run are planned for this repository.
