@@ -26,7 +26,7 @@ Everything an SDK does is also possible by calling the public Usage API directly
 | Part | What it covers |
 |---|---|
 | [1. Configuration](SPEC.md#1-configuration) | API key, base URL (`https` only), consumer id and route, and their defaults |
-| [2. One call](SPEC.md#2-one-call) | What a call becomes: method, host, route or path, consumer, minute, and the one 404 rule |
+| [2. One call](SPEC.md#2-one-call) | What a call becomes: method, host, route or path, consumer, minute, and the one 404 and 405 rule |
 | [3. Counting and sending](SPEC.md#3-counting-and-sending) | Counting per minute, sending every 10 s, batch limits, the memory limit, shutdown and serverless |
 | [4. Answers](SPEC.md#4-answers) | What to do with each answer: done, retry or drop, and `Retry-After` |
 | [5. Requests](SPEC.md#5-requests) | Headers and body of each request to the Usage API |
