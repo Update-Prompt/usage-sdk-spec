@@ -28,7 +28,7 @@ The send interval and the memory limit are constants, not settings.
 
 Nothing from the query string is sent, neither names nor values.
 
-The one rule in the SDK: a call with **no template that answered 404** isn't counted, so scanners don't create endpoints. Only the SDK knows the status.
+The one rule in the SDK: a call with **no template that answered 404 or 405** isn't counted, so scanners and made-up methods don't create endpoints. That is the router's own answer for a path or method your API doesn't have. Only the SDK knows the status.
 
 ## 3. Counting and sending
 
@@ -56,7 +56,7 @@ flowchart LR
 | Answer | The SDK |
 |---|---|
 | 2xx (202, 207) | Done, without reading the body |
-| 429, 5xx, network error | Retries the same batch after `Retry-After` (seconds or a date, at most 5 minutes), else after a backoff from 1 s doubling to 60 s, ±20%. A request the SDK cancels itself, such as on shutdown, isn't a failure and is retried at once |
+| 429, 5xx, network error | Retries the same batch after `Retry-After` (seconds or a date, at most 5 minutes), else after a backoff from 1 s doubling to 60 s, ±20%. A `Retry-After` of zero, below zero or in the past asks for no wait, so the backoff applies. A request the SDK cancels itself, such as on shutdown, isn't a failure and is retried at once |
 | Any other 4xx | Drops the batch and logs once |
 
 The API decides everything else: invalid reports (207), reports over 24 hours old (refused, so retries end), revoked keys (401) and limits (429).
@@ -196,9 +196,9 @@ Every SDK tests, against a fake Usage API:
 | Area | Cases |
 |---|---|
 | Configuration | No key or a base URL that isn't `https` (other than localhost): nothing is counted or sent; redirects aren't followed |
-| Call to report | Method, host, route or path, the 404 rule, nothing from the query string, minute rounding |
+| Call to report | Method, host, route or path, the 404 and 405 rule, nothing from the query string, minute rounding |
 | Counting | Same key adds up, a new minute splits, the 16 MiB limit keeps existing reports and drops new ones, a batch's bytes free up once it is done, keys over 8 KB are dropped |
-| Sending | Batches split at 1,000 reports and 1 MB, the same Idempotency-Key on every retry, `Retry-After` in seconds and as a date, capped at 5 minutes |
+| Sending | Batches split at 1,000 reports and 1 MB, the same Idempotency-Key on every retry, `Retry-After` in seconds and as a date, capped at 5 minutes, and zero, negative (also very large negative) or past values backing off as without one |
 | Answers | 2xx done, 429 / 5xx / network retried, other 4xx dropped |
 | Shutdown | `close` sends what's left, then drops the rest at its deadline |
 | Deprecation signals | `If-None-Match` with the last `ETag` and 304 keeps the document; the last `ALL` entry whose `from` has passed is applied, `NEW` entries never; a call to an endpoint in `endpoints` (method and host in any case, a template, a path with ids, a trailing `/`) gets that endpoint's entries and never the top-level ones, also before they start; a similar route, such as `/orders/export` next to `/orders/{id}`, gets the top-level ones; refusals with `API_SUNSET` and `ENDPOINT_SUNSET` have their bodies; every call to a route your API has gets them, also when it answers 404; the router's own 404 and 405 get none; `applied` per §7, and different `applied` values split the report |
