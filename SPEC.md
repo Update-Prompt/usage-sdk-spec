@@ -57,9 +57,9 @@ flowchart LR
 |---|---|
 | 2xx (202, 207) | Done, without reading the body |
 | 429, 5xx, network error | Retries the same batch after `Retry-After` (seconds or a date, at most 5 minutes), else after a backoff from 1 s doubling to 60 s, ±20%. A `Retry-After` of zero, below zero or in the past asks for no wait, so the backoff applies. A request the SDK cancels itself, such as on shutdown, isn't a failure and is retried at once |
-| Any other 4xx | Drops the batch and logs once |
+| Any other 4xx, such as 403 when every report is over a limit | Drops the batch and logs once |
 
-The API decides everything else: invalid reports (207), reports over 24 hours old (refused, so retries end), revoked keys (401) and limits (429).
+The API decides everything else: invalid reports and reports over a limit, such as the workspace's calls per month (207 when some are stored, 403 when none fit a limit), reports over 24 hours old (refused, so retries end), revoked keys (401) and rate limits (429). Reports over a limit are dropped, not retried: they are refused until the limit allows them again.
 
 ## 5. Requests
 
